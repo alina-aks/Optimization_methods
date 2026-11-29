@@ -169,7 +169,7 @@ if __name__ == "__main__":
         print_summary(summarize(rows))
     if args.output:
         save_json(args.output, {"function": args.func, "method": args.method,
-                  "max_nfe": args.nfe, "parameters": DEFAULTS,
+                  "max_nfe": args.nfe, "parameters": {**DEFAULTS, "method": args.method},
                   "environment": environment(), "rows": rows, "summary": summarize(rows)})
         print("Результаты сохранены:", args.output)
     if any(r["status"] != "ok" for r in rows):

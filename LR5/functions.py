@@ -1,3 +1,13 @@
+"""
+Эталонный набор тестовых функций для практической работы
+«Битва методов оптимизации: имитация явлений природы».
+
+Один и тот же файл лежит у студентов (student_template/functions.py)
+и у преподавателя (judge/functions.py). На битве используется только
+версия преподавателя.
+
+Все функции минимизируются. Значения f* и x* проверены численно.
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
@@ -11,15 +21,15 @@ Array = np.ndarray
 
 @dataclass(frozen=True)
 class TestFunction:
-    name: str                     
-    title: str                    
-    f: Callable[[Array], float] 
-    bounds: tuple              
-    f_star: float                 
-    x_star: tuple                
-    eps: float = 1e-4             
-    constraints: tuple = ()        
-    shiftable: bool = False        
+    name: str                      # машинное имя (используется в --func)
+    title: str                     # название для отчёта
+    f: Callable[[Array], float]    # сама функция f(x), x.shape == (2,)
+    bounds: tuple                  # ((a1, b1), (a2, b2))
+    f_star: float                  # значение глобального минимума
+    x_star: tuple                  # все известные точки глобального минимума в D
+    eps: float = 1e-4              # порог успеха для нормированной ошибки
+    constraints: tuple = ()        # функции g(x) <= 0 (допустимость)
+    shiftable: bool = False        # можно ли строить сдвинутые/повёрнутые варианты
     note: str = ""
 
     def __call__(self, x) -> float:
@@ -48,6 +58,7 @@ class TestFunction:
         return float(min(np.linalg.norm(x - np.asarray(p)) for p in self.x_star))
 
 
+# ---------------------------------------------------------------- формулы
 def rastrigin(x):
     return 20 + np.sum(x**2 - 10 * cos(2 * pi * x))
 
@@ -146,13 +157,15 @@ def mishra_bird(x):
             + (x[0] - x[1])**2)
 
 
-def g_disk(x):     
+def g_disk(x):            # x1^2 + x2^2 <= 2
     return x[0]**2 + x[1]**2 - 2
 
 
-def g_mishra(x):         
+def g_mishra(x):          # (x1+5)^2 + (x2+5)^2 < 25
     return (x[0] + 5)**2 + (x[1] + 5)**2 - 25
 
+
+# ---------------------------------------------------------------- реестр
 _L = [
     TestFunction("rastrigin", "Растригина", rastrigin, ((-5.12, 5.12),) * 2, 0.0, ((0, 0),), shiftable=True),
     TestFunction("schwefel", "Швефеля", schwefel, ((-500, 500),) * 2, 0.0,
@@ -194,6 +207,7 @@ _L = [
 ]
 FUNCTIONS: dict[str, TestFunction] = {t.name: t for t in _L}
 
+# Соответствие вариантов из методических указаний функциям
 VARIANTS = {1: "rastrigin", 2: "schwefel", 3: "holder_table", 4: "rosenbrock", 5: "ackley",
             6: "eggholder", 7: "levy13", 8: "himmelblau", 9: "cross_in_tray", 10: "michalewicz",
             11: "goldstein_price", 12: "styblinski_tang", 13: "drop_wave", 14: "schaffer2",
@@ -201,8 +215,15 @@ VARIANTS = {1: "rastrigin", 2: "schwefel", 3: "holder_table", 4: "rosenbrock", 5
             20: "branin", 21: "mishra_bird"}
 
 
+# ---------------------------------------------------- скрытые варианты для финала
 def make_variant(base: str | TestFunction, seed: int, shrink: float = 0.6) -> TestFunction:
-
+    """
+    Сдвинутая и повёрнутая версия функции: g(x) = f(x0 + R(x - c)),
+    где x0 — исходная точка минимума, R — поворот на случайный угол,
+    c — новая точка минимума (случайно во внутренних shrink*100 % области).
+    Допускаются только функции с shiftable=True: их f* — глобальный минимум на всей
+    плоскости, поэтому у варианта то же значение f*.
+    """
     t = FUNCTIONS[base] if isinstance(base, str) else base
     if not t.shiftable:
         raise ValueError(f"{t.name}: сдвиг не поддерживается")
@@ -225,6 +246,7 @@ def make_variant(base: str | TestFunction, seed: int, shrink: float = 0.6) -> Te
 
 
 def get_function(spec: str) -> TestFunction:
+    """'rastrigin' — исходная функция; 'rastrigin~17' — скрытый вариант с seed=17."""
     if "~" in spec:
         base, s = spec.split("~", 1)
         return make_variant(base, int(s))
@@ -232,6 +254,7 @@ def get_function(spec: str) -> TestFunction:
 
 
 if __name__ == "__main__":
+    # Самопроверка: f(x*) == f* для всех функций и вариантов
     bad = 0
     for t in list(FUNCTIONS.values()) + [make_variant(n, 1) for n, t in FUNCTIONS.items() if t.shiftable]:
         for p in t.x_star:
